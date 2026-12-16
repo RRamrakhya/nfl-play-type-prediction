@@ -1,0 +1,5 @@
+# Keep downloads of this repository minimal: source archives (ZIP/tar.gz) contain only the README and license.
+# Note: this does not prevent viewing or cloning a public repository; it only trims the downloadable archive.
+* export-ignore
+README.md -export-ignore
+LICENSE -export-ignore

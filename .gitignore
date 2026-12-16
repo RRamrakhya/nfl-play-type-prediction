@@ -1,0 +1,10 @@
+# Datasets are not redistributed: keep them local
+*.csv
+*.xlsx
+*.xls
+# Python / notebooks
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.env
+*.log
