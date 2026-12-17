@@ -1,10 +1,6 @@
-# Datasets are not redistributed: keep them local
-*.csv
-*.xlsx
-*.xls
-# Python / notebooks
+# Real datasets are not redistributed; synthetic files are regenerated on demand
+data/*.csv
+data/*.xlsx
 __pycache__/
 .ipynb_checkpoints/
 .venv/
-.env
-*.log

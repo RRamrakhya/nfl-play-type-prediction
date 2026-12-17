@@ -1,19 +1,16 @@
 name: ci
-on:
-  push:
-    branches: [main]
-  pull_request:
-permissions:
-  contents: read
+on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - name: Repository integrity tests (notebook format, README links, required files)
-        run: python -m unittest discover -s tests -t . -v
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt nbconvert==7.18.0 ipykernel==7.4.0 nbformat==5.11.1
+      - name: Unit tests (synthetic data generator)
+        run: python -m unittest discover -s tests -v
+      - name: Run the notebook end to end on synthetic data
+        run: jupyter nbconvert --to notebook --execute notebooks/nfl_play_type_prediction.ipynb --output-dir "$RUNNER_TEMP" --ExecutePreprocessor.timeout=900

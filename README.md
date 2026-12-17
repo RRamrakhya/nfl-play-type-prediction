@@ -1,85 +1,77 @@
-# Predicting NFL Play Type: Run or Pass
+# Predicting NFL play type: run or pass
 
-A machine-learning project that predicts whether an NFL play will be a **Run** or a **Pass** from game-situation features such as down, distance to go, field position, teams and score differential. The goal is to support play-calling strategy and game-management analysis.
+Given only what is known before the snap (down, distance, field position, quarter clock, score, teams), how well can a model predict whether the offense will **run** or **pass**? Random Forest and Gradient Boosting with Bayesian hyperparameter tuning, compared with two baselines, on 2023 regular-season plays (training) and 2023-24 playoff plays (test).
 
-## Table of contents
-[At a glance](#at-a-glance) · [Problem](#problem) · [Data](#data) · [Approach](#approach) · [Results](#results) · [How to read the results](#how-to-read-the-results) · [Repository structure](#repository-structure) · [Run it](#run-it) · [Limitations](#limitations-and-next-steps) · [Glossary](#glossary)
-
-## At a glance
 | | |
 |---|---|
 | **Task** | Binary classification: Run vs Pass |
-| **Data** | Training set 33,957 rows × 18 columns; test set 1,643 rows × 18 columns |
-| **Models** | Random Forest and Gradient Boosting |
-| **Best model** | Gradient Boosting: **68.18%** accuracy on training data, **67.64%** on test data |
-| **Tools** | Python, pandas, NumPy, scikit-learn, XGBoost, Bayesian optimisation, matplotlib, seaborn, plotly |
-
-## Problem
-Coaches and analysts want to know how predictable a team's next play is from the game situation, which helps both offence (avoid being predictable) and defence (anticipate the play). The question: **given the situation, how accurately can a model tell run from pass, and which factors matter most?**
-
-## Data
-Play-level records with 18 columns, including down, yards to go, yard line, offensive and defensive team, score differential and time remaining. The datasets are **not redistributed**; see `data/README.md` for the expected file names.
-
-## Approach
-1. **Cleaning.** Missing values handled, irrelevant columns removed, outliers **capped with the IQR method**.
-2. **Exploratory analysis.** Distributions and relationships between situation features and play type.
-3. **Feature engineering.** New features: **Yards to Goal**, **Red Zone** (within 20 yards of the goal line), **Field Position Factor**, **Time Remaining**.
-4. **Encoding.** Label encoding of categorical variables (play type, offensive team, defensive team).
-5. **Models.** **Random Forest** and **Gradient Boosting** (XGBoost), with hyperparameters tuned by **Bayesian optimisation**.
-6. **Evaluation.** Accuracy, precision, recall and F1-score for both classes.
+| **Training data** | 2023 regular season, weeks 1-18: 33,957 plays × 18 columns (33,836 after dropping 121 rows with no down) |
+| **Test data** | 2023-24 playoffs, weeks 19-22: 1,643 plays × 27 columns (1,638 after dropping 5); 14 teams |
+| **Best model** | Gradient Boosting, 11 features: **68.6%** accuracy on the playoff test set |
+| **Tools** | Python, pandas, scikit-learn, scikit-optimize (Bayesian search), matplotlib, seaborn |
 
 ## Results
-| Model | Train accuracy | Test accuracy |
+
+| Model | Hold-out (20% of training file) | Playoff test set |
 |---|---|---|
-| Random Forest | lower than Gradient Boosting on all reported metrics | lower than Gradient Boosting |
-| **Gradient Boosting** | **68.18%** | **67.64%** |
+| Always predict Pass (majority class) | 58.1% | 60.2% |
+| Logistic regression (7 situation features) | 63.2% | 64.5% |
+| Random Forest (14 features) | 67.0% | 67.5% |
+| Gradient Boosting (14 features) | 68.2% | 68.3% |
+| **Gradient Boosting (11 features)** | **68.2%** | **68.6%** |
 
-The train/test gap is only about half a point, so the model is not badly overfitted.
+The tree models beat "always Pass" by about 7-10 points and beat a plain logistic regression by about 3-5. Gradient Boosting is ahead of Random Forest by about 1 point, which on ~1,600 test plays is within noise. **Run plays are the harder class**: on the test set Run has precision 0.61 / recall 0.59, Pass 0.73 / 0.75.
 
-**Most important features (Gradient Boosting)**
-| Feature | Importance / effect |
-|---|---|
-| `TO GO` (yards to a first down) | **25.5%** |
-| `DOWN` | **13.09%** |
-| Time remaining | Less time remaining → more likely a pass |
-| Red zone | Plays inside the 20-yard line tend to favour runs |
+**Which features matter** (final model, test set): yards to go and down dominate, both by impurity importance (0.26 and 0.21) and by permutation importance (each costs about 7 points of accuracy when shuffled). Quarter clock, score differential and venue (home/road) come next. Descriptive findings from the training data: Pass share rises from 49% on 1st down to 76% on 3rd; inside the 20-yard line plays are more run-heavy (49% pass vs 60% elsewhere); teams pass slightly more when little time is left in the quarter. Importance describes what the model uses, not what causes coaching decisions.
 
-**Class imbalance.** The model predicts **Pass** plays somewhat worse than **Run** plays.
+## Approach
 
-## How to read the results
-- **~68% accuracy needs a baseline.** In football, play type is only moderately predictable from situation alone. To judge value, compare against the share of the majority class (always guessing the more common play) and against a simple model such as logistic regression.
-- **Accuracy alone hides the imbalance problem.** Per-class precision and recall (reported in the notebook) matter for the weaker class; consider precision-recall curves or class weighting.
-- **Label encoding teams** assigns arbitrary numeric order to team names. Tree-based models cope with this, but target or one-hot encoding is cleaner and avoids spurious ordering.
-- **Feature importance is not causation.** "To go" matters because it reflects the coaching logic of the situation, not because changing it would change the outcome.
+1. **Data.** Keep only columns known before the snap; outcome columns (yards gained, points scored, pass outcome, air yards, touchdown) are excluded because they would leak the label.
+2. **Split.** Stratified 80/20 hold-out of the training file for model comparison; the playoff file is used once, at the end. Outlier caps (1.5 × IQR) and category codes are fitted on training data only.
+3. **Features.** Quarter clock in seconds, distance to the nearest goal line, red zone (within 20 yards of the opponent's end zone), `yard_line / (to_go + 1)`; teams and venue label-encoded. The final model drops `home_score`, `yards_to_nearest_goal_line` and `red_zone`, the three least important features.
+4. **Tuning.** Bayesian optimisation (`BayesSearchCV`, 20 iterations, 5-fold stratified CV). The stored best values are used by default; set `RUN_SEARCH = True` in the notebook to repeat the search.
 
-## Repository structure
+## Limitations
+
+- Label-encoded team codes impose an arbitrary order; one-hot or target encoding would be cleaner. Teams have low importance here.
+- No game context (previous play, drive number, weather, personnel).
+- The playoff test set covers only 14 teams and about 1,600 plays; small differences between models are not meaningful.
+- Single splits and fixed seeds; no repeated runs.
+
+## Repository
+
 ```
-├── notebooks/nfl_play_type_prediction.ipynb         # cleaning, EDA, features, Random Forest, Gradient Boosting, evaluation
-├── reports/nfl_play_type_prediction_report.docx     # full written report
-├── data/README.md                                   # where to place the (non-redistributed) datasets
-├── tests/test_repo_integrity.py
+├── notebooks/nfl_play_type_prediction.ipynb        # full analysis with outputs
+├── reports/nfl_play_type_prediction_report.pdf     # original written report (see note below)
+├── data/                                           # see data/README.md
+├── tests/test_synthetic_data.py
 ├── requirements.txt
 └── .github/workflows/ci.yml
 ```
-Links: [notebook](notebooks/nfl_play_type_prediction.ipynb) · [report](reports/nfl_play_type_prediction_report.docx)
 
 ## Run it
+
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-# place the datasets as described in data/README.md, then:
-jupyter notebook notebooks/nfl_play_type_prediction.ipynb
+pip install -r requirements.txt jupyterlab
+jupyter lab notebooks/nfl_play_type_prediction.ipynb
 ```
-Integrity checks (no ML libraries needed): `python -m unittest discover -s tests -t . -v`
 
-## Limitations and next steps
-- Add a majority-class baseline and a logistic-regression baseline for context.
-- Address imbalance (class weights, threshold tuning) and report precision-recall by class.
-- Replace label encoding of teams with target or one-hot encoding; add game-context features (previous play, drive number, weather).
-- Use time-aware validation (train on earlier games, test on later ones) to avoid leakage across plays from the same game.
+The original data is not included. Without it, the notebook automatically uses **synthetic** files (see `data/README.md`), so it runs end to end but its numbers will differ. To use real data, put `Training_Data.xlsx` and `Test_Data.xlsx` in `data/`.
 
-## Glossary
-**Down / To go:** the attempt number and the yards needed for a first down. **Red zone:** the area within 20 yards of the opponent's goal line. **Random Forest:** an ensemble of decision trees. **Gradient Boosting:** trees built sequentially to fix earlier errors. **IQR capping:** limiting extreme values to a range based on the interquartile range. **Bayesian optimisation:** efficient hyperparameter search. **Class imbalance:** unequal numbers of examples per class.
+Tests: `python -m unittest discover -s tests -v`. CI also executes the notebook on synthetic data.
 
-## License and attribution
-Copyright © 2026 Kareena Ramrakhya. All rights reserved; see `LICENSE`. Published for portfolio review. Datasets are not redistributed. Security contact: see `SECURITY.md`.
+## Notes on this version
+
+This is a corrected re-run, so some numbers differ from the original submission (Gradient Boosting: 68.18% hold-out and 67.64% on the test file). Changes, all in the notebook:
+
+- **Run/Pass labels.** The original code assumed Run = 0, Pass = 1, but the encoder assigns alphabetically (Pass = 0, Run = 1). Class 0, with 58% of plays, is Pass; the data is 58% Pass / 42% Run, not "60% Run". The original plots, per-class reports and the statement "Pass is predicted worse than Run" were therefore inverted: **Run** is the harder class. The coding is now explicit.
+- **Red zone.** `YARD LINE` counts yards to the opponent's end zone (goal-to-go plays have `to_go == yard_line`), so the original `red_zone = yard_line >= 80` flagged the offense's own end of the field. It is now `yard_line <= 20`.
+- **Encoders and scaler were refitted on the test file**, so team codes in the test data did not match the training codes (the test file has 14 teams, the training file 32). Everything is now fitted on training data only. The standard scaler was dropped; tree models do not need it.
+- **Undefined variable.** Two cells used `xgb_param_space`, which was never defined; the models are scikit-learn `GradientBoostingClassifier`, not XGBoost.
+- **Parameters.** The original test evaluation mixed two parameter sets; it now uses the 11-feature search result throughout.
+- **Added:** baselines, permutation importance, and the correct package (`scikit-optimize`, not `bayesian-optimization`) in `requirements.txt`.
+
+The written report is the original submission and predates these fixes: it still has the inverted Run/Pass labelling (including "~60% Run and ~40% Pass") and the original figures.
+
+Author: Kareena Ramrakhya · [github.com/RRamrakhya](https://github.com/RRamrakhya)
